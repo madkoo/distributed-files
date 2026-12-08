@@ -1,0 +1,52 @@
+{
+  "cli_version": "0.13.4",
+  "checkpoint_id": "01M9AKPFSAYCS6JA8RSM7EZ6B3",
+  "session_id": "d1a06106-85c7-4fc3-8258-ff06d10ae1cf",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-08T10:37:56.084764Z",
+  "branch": "madkoo-weekly-deps-agentic-workflow",
+  "checkpoints_count": 2,
+  "save_step_count": 1,
+  "files_touched": [
+    ".gitattributes",
+    ".github/aw/actions-lock.json",
+    ".github/workflows/weekly-dependency-roundup.lock.yml",
+    ".github/workflows/weekly-dependency-roundup.md",
+    "README.md"
+  ],
+  "agent": "Copilot CLI",
+  "model": "claude-sonnet-5.5",
+  "turn_id": "792e9344a9e8",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 24,
+    "cache_creation_tokens": 247938,
+    "cache_read_tokens": 493049,
+    "output_tokens": 3564,
+    "api_call_count": 9
+  },
+  "session_token_usage": {
+    "input_tokens": 24,
+    "cache_creation_tokens": 247938,
+    "cache_read_tokens": 493049,
+    "output_tokens": 3564,
+    "api_call_count": 9
+  },
+  "redaction": {
+    "replacements": 4,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 56,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 2
+  }
+}

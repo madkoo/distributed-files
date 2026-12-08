@@ -1,0 +1,44 @@
+{
+  "cli_version": "0.13.4",
+  "checkpoint_id": "01M9AKPFSAYCS6JA8RSM7EZ6B3",
+  "strategy": "manual-commit",
+  "branch": "madkoo-weekly-deps-agentic-workflow",
+  "checkpoints_count": 2,
+  "files_touched": [
+    ".gitattributes",
+    ".github/aw/actions-lock.json",
+    ".github/workflows/weekly-dependency-roundup.lock.yml",
+    ".github/workflows/weekly-dependency-roundup.md",
+    "README.md"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 24,
+    "cache_creation_tokens": 247938,
+    "cache_read_tokens": 493049,
+    "output_tokens": 3564,
+    "api_call_count": 9
+  },
+  "redaction": {
+    "replacements": 4,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 56,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}

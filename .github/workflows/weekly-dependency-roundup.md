@@ -34,6 +34,7 @@ safe-outputs:
     allowed-files: [package.json, package-lock.json]
     if-no-changes: ignore
   add-comment:
+    target: "*"
     max: 20
 ---
 
@@ -57,7 +58,7 @@ Combine all open Dependabot and security-update PRs in `${{ github.repository }}
    - A table of skipped PRs with the reason (out-of-scope files, conflict, or test failure).
    - The validation commands that passed.
    - A line `Supersedes #<n>` for each merged PR, so reviewers can close them after merge.
-7. For each skipped PR, add a short comment with the reason using the `add-comment` safe output.
+7. For each skipped PR, add a short comment with the reason using the `add-comment` safe output. Set `item_number` to the skipped PR's number, because there is no triggering PR.
 
 ## Rules
 

@@ -13,6 +13,7 @@ network:
   allowed:
     - defaults
     - node
+    - github
 tools:
   github:
     toolsets: [pull_requests, repos]

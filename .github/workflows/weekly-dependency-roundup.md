@@ -21,11 +21,13 @@ tools:
     - "npm:*"
     - "node:*"
     - "gh pr list:*"
+    - "gh pr diff:*"
 safe-outputs:
   create-pull-request:
     title-prefix: "chore(deps): "
     labels: [dependencies, automated]
     draft: false
+    allowed-files: [package.json, package-lock.json]
     if-no-changes: ignore
   add-comment:
     max: 20
@@ -39,18 +41,19 @@ Combine all open Dependabot and security-update PRs in `${{ github.repository }}
 
 1. List open PRs authored by `app/dependabot`, or labeled `dependencies` or `security`, that target `main`. Skip drafts and PRs from forks. If none exist, stop and report "nothing to do".
 2. Create a local branch `deps/weekly-<YYYY-MM-DD>` from `main`.
-3. For each PR, run `git fetch origin pull/<number>/head` and merge it with `git merge --no-ff --no-edit FETCH_HEAD`.
+3. For each PR, run `gh pr diff <number> --name-only`. If it lists any file other than `package.json` or `package-lock.json`, skip the PR and record the reason "touches files outside package.json/package-lock.json". Do not merge it.
+4. For each remaining PR, run `git fetch origin pull/<number>/head` and merge it with `git merge --no-ff --no-edit FETCH_HEAD`.
    - On a merge conflict in `package-lock.json`, abort the merge. Then run `npm install` for the same dependency version change if it is simple. Otherwise skip the PR.
    - On any other conflict, run `git merge --abort` and skip the PR.
-4. Validate with: `npm ci`, `npm run lint`, `npm run build`, `npm test`.
+5. Validate with: `npm ci`, `npm run lint`, `npm run build`, `npm test`.
    - If validation fails, find which PR caused it. Do this by bisecting: remove one merged PR at a time and re-run the checks.
    - Drop each PR that causes failure. Record the reason and the key error lines.
-5. If at least one PR remains merged and validation passes, create the PR with the `create-pull-request` safe output. In the body:
+6. If at least one PR remains merged and validation passes, create the PR with the `create-pull-request` safe output. In the body:
    - A table of merged PRs (number, title, version change).
-   - A table of skipped PRs with the reason (conflict or test failure).
+   - A table of skipped PRs with the reason (out-of-scope files, conflict, or test failure).
    - The validation commands that passed.
    - A line `Supersedes #<n>` for each merged PR, so reviewers can close them after merge.
-6. For each skipped PR, add a short comment with the reason using the `add-comment` safe output.
+7. For each skipped PR, add a short comment with the reason using the `add-comment` safe output.
 
 ## Rules
 

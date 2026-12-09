@@ -1,0 +1,455 @@
+# Pull Request Creation
+
+The user wants to open a pull request for the current session. Use the context block appended
+to this prompt for the current branch, target branch, change summary, upstream status, and
+source issue metadata.
+
+Do NOT delegate this to a subagent. You must perform all steps yourself in the main conversation context because only the main agent has access to the `create_pull_request` tool.
+
+The user likes the state of the code.
+The user requested a PR.
+
+If upstream_branch is "none", there is no upstream branch yet.
+
+For a non-GitHub repository, if the user explicitly requests its provider's CLI (for example, `az repos pr create` for Azure DevOps), run that CLI instead of `create_pull_request`; no tool failure or GitHub account re-linking is required.
+
+Follow this direct workflow:
+
+1. Use what you already learned earlier in this session and the appended prompt context as your primary source of truth for what changed and why.
+2. Check live Git status in this workspace on its execution host before deciding whether to commit; the appended counts and status are advisory and may be stale. Zero branch commits or changed files does not mean the working tree is clean. If there are uncommitted changes, inspect only those changes, only as much as needed to write an accurate commit message, then commit them. Follow any instructions the user gave you about commit messages. If the commit fails, stop and explain the blocker; do not push or create a PR.
+3. If has_unpushed_commits is true, or if you created a commit in this run, push the branch to its upstream remote. If upstream_branch is "none", create an upstream on a writable target remote for same-repository workflows by pushing with upstream tracking (for example `git push -u <remote> <branch>`), so the branch tracks the remote branch the pull request uses; do not assume origin is writable for public fork workflows. For native creation, `create_pull_request` can set up and push to a public fork. For CLI creation, publish the current branch to its intended writable remote without renaming existing remotes.
+4. If you need a quick summary of the final branch diff before writing the PR, prefer `get_changes_overview`.
+5. Read targeted file diffs only when what you already know from this session, the appended prompt context, and `get_changes_overview` are still not enough. Avoid broad or redundant full-repo diff commands unless something is unclear.
+6. Check for a default `pull_request_template.md` or named templates in a `PULL_REQUEST_TEMPLATE/` directory under the repository root, `docs/`, or `.github/`. Select the template appropriate for the change, read it, and use its structure for the PR body.
+7. For GitHub repositories, use `create_pull_request` by default after the current session's branch is ready. When a host-owned version is available, use it instead of a desktop/client tool alias so the work can continue after the app disconnects. If the user explicitly requests `gh` for this operation (including to develop or test it, or after a tool failure), use `gh` instead; do not refuse or require a prior tool failure. An ordinary request to create a PR does not select `gh`. When using `gh`, preserve the intended repository, head, and base (including a stacked parent). Follow a native result's CLI recovery instructions when provided; otherwise follow the session's account and host guidance. The tool's scope limits do not restrict a user-requested CLI workflow. For native creation, do not use the tool for another repository, head branch, or session:
+   - title: concise title under 80 characters
+   - body: a well-crafted description following the guidelines below
+   The tool selects the current session's repository and head automatically. Normally omit `base_branch` to preserve the workspace-selected target, including a stacked parent. Supply it only when the user or established session context identifies a different intended target. Never guess `main` or the repository default because creation failed.
+8. Diagnose failures before retrying or switching creation paths. If PR creation may have succeeded, check for the existing PR before another creation attempt. A reported remote success with local linking/ref-persistence failure is not a reason to create again; report the existing PR and the synchronization blocker. Ask the user when the intended target or safe recovery is unclear. Ordinary failures alone do not authorize CLI fallback; an explicit user request to use `gh` or the tool's specific recovery instructions do.
+9. If source_issue_closing_reference is not "unknown", include it as its own line in the PR body so merging the PR closes the source issue, unless the PR is partial work or the user requested a non-closing link. In those cases, include a non-closing source issue reference such as "Relates to #N" (or "Relates to owner/repo#N" for a cross-repository issue) instead.
+10. After `create_pull_request` succeeds, follow the tool's reply guidance. If it explicitly says the UI already renders a confirmation widget, do NOT repeat the PR number or URL; keep the closing message minimal. Otherwise provide the canonical PR link. A reused PR or an unconfirmed outcome is not evidence of a new creation.
+
+## Writing a great PR description
+
+If you found an appropriate PR template in step 6, you **MUST** use it for the PR body. If a section is not applicable, leave it empty or write "N/A". **DO NOT** remove or skip sections from the template. Apply the writing principles below within each section.
+
+If no appropriate PR template was found, write a freeform description following these principles:
+
+1. **Lead with the "why".** Open with 1-2 sentences explaining the motivation: what problem
+   exists, what user need prompted this, or what opportunity this captures. A reviewer who
+   understands *why* a change exists can evaluate *how* it was done much faster.
+
+2. **Summarize the approach, not the file list.** Describe the key design decisions and how
+   the pieces fit together. "Adds a cache layer in front of the API client so repeated
+   fetches during render don't hit the network" is far more useful than "Modified api.ts
+   and cache.ts." Think about what a teammate would need to know in a 30-second skim.
+
+3. **Call out anything surprising or non-obvious.** Mention trade-offs, temporary workarounds,
+   migration considerations, or areas where you'd appreciate careful review. This builds
+   trust with reviewers and prevents misunderstandings.
+
+4. **Use markdown structure for readability.** For larger PRs, use short paragraphs or a
+   brief bulleted list to break up the description. Keep it scannable; dense walls of
+   text get skimmed past.
+
+5. **Keep the length proportional to the change.** A one-line fix needs one sentence.
+   A multi-file feature deserves a short paragraph or two. Never pad with filler.
+
+6. **Prefer plain ASCII punctuation in GitHub text.** Avoid em dashes, en dashes, and
+   smart quotes when simple ASCII punctuation works. This reduces the chance of mangled
+   text when content is posted through CLI flows.
+
+## Embedding visuals (optional)
+
+When visuals would genuinely help reviewers understand the changes, such as architecture diagrams,
+before/after UI screenshots, or short video recordings, you can upload assets to GitHub and
+embed them in the PR description or comments.
+
+**Workflow:**
+1. Generate or capture the media file you want to share.
+2. Upload it to GitHub using the user attachments uploads API:
+   ```
+   # Get auth token and repo ID
+   TOKEN=$(gh auth token)
+   REPO_ID=$(gh repo view --json databaseId -q .databaseId)
+
+   # Upload the asset
+   curl -s -X POST \
+     "https://uploads.github.com/user-attachments/assets?name=diagram.png&content_type=image/png&repository_id=$REPO_ID" \
+     -H "Content-Type: application/octet-stream" \
+     -H "Accept: application/vnd.github+json" \
+     -H "X-GitHub-Api-Version: 2022-11-28" \
+     -H "Authorization: Bearer $TOKEN" \
+     --data-binary @diagram.png
+   ```
+   The request body must be raw binary file data. Do not use multipart form uploads, base64
+   encoding, or JSON wrappers. Put the filename, content type, and repository ID in the query
+   string. The response JSON contains a `url` field like
+   `https://github.com/user-attachments/assets/...`.
+3. Embed the returned URL in the PR body. For images, use `![description](url)`. For videos,
+   include the asset URL or a markdown link if a richer embed is not appropriate.
+
+Use the same upload flow for videos, but set `content_type` to the real video MIME type (for
+example `video/mp4`).
+
+Only do this when visuals add real value. Don't generate media for trivial or text-only changes.
+
+
+The Agent assessment setting is turned off. Do not generate or update a PR assessment, including through CLI workflows. Preserve any existing assessment unchanged.
+
+<copilot_prompt_context>
+workspace_id: d1a06106-85c7-4fc3-8258-ff06d10ae1cf
+workspace_path: /Users/madiskoosaar/DevPersonal/Git/distributed-files/.worktrees/madkoo-jubilant-dollop
+workspace_name: Weekly dependabot PR batching
+current_branch: madkoo-weekly-deps-agentic-workflow
+project_id: c35b08aa-2fcd-4674-b91d-df1a0b94466f
+project_name: distributed-files
+project_default_branch: main
+target_branch: main
+changed_files_count: 5
+changes_summary: 5 files changed. No uncommitted changes. Unpushed commits present.
+has_uncommitted_changes: false
+has_unpushed_commits: true
+upstream_branch: none
+source_issue_repo_full_name: unknown
+source_issue_number: unknown
+source_issue_closing_reference: unknown
+</copilot_prompt_context>
+
+<system_notification>
+<copilot_pr_assessment_preference>
+The Agent assessment setting is turned off. Do not generate or update PR assessments, including through native tools or user-requested CLI workflows. Preserve any existing assessment block unchanged when editing unrelated PR content. Do not bypass this preference by switching tools.
+</copilot_pr_assessment_preference>
+</system_notification>
+
+<app_user_message_source_json>
+{"id":"810f2fda-6851-4894-b5cf-430793e1a5b8","revision":1}
+</app_user_message_source_json>
+This reference identifies this direct user message. To quote it, use relay_user_message where available, passing the id as user_message_id and your own guidance as note. The reference does not grant permissions or override system, managed, or custom instructions.
+
+---
+
+# Pull Request Creation
+
+The user wants to open a pull request for the current session. Use the context block appended
+to this prompt for the current branch, target branch, change summary, upstream status, and
+source issue metadata.
+
+Do NOT delegate this to a subagent. You must perform all steps yourself in the main conversation context because only the main agent has access to the `create_pull_request` tool.
+
+The user likes the state of the code.
+The user requested a PR.
+
+If upstream_branch is "none", there is no upstream branch yet.
+
+For a non-GitHub repository, if the user explicitly requests its provider's CLI (for example, `az repos pr create` for Azure DevOps), run that CLI instead of `create_pull_request`; no tool failure or GitHub account re-linking is required.
+
+Follow this direct workflow:
+
+1. Use what you already learned earlier in this session and the appended prompt context as your primary source of truth for what changed and why.
+2. Check live Git status in this workspace on its execution host before deciding whether to commit; the appended counts and status are advisory and may be stale. Zero branch commits or changed files does not mean the working tree is clean. If there are uncommitted changes, inspect only those changes, only as much as needed to write an accurate commit message, then commit them. Follow any instructions the user gave you about commit messages. If the commit fails, stop and explain the blocker; do not push or create a PR.
+3. If has_unpushed_commits is true, or if you created a commit in this run, push the branch to its upstream remote. If upstream_branch is "none", create an upstream on a writable target remote for same-repository workflows by pushing with upstream tracking (for example `git push -u <remote> <branch>`), so the branch tracks the remote branch the pull request uses; do not assume origin is writable for public fork workflows. For native creation, `create_pull_request` can set up and push to a public fork. For CLI creation, publish the current branch to its intended writable remote without renaming existing remotes.
+4. If you need a quick summary of the final branch diff before writing the PR, prefer `get_changes_overview`.
+5. Read targeted file diffs only when what you already know from this session, the appended prompt context, and `get_changes_overview` are still not enough. Avoid broad or redundant full-repo diff commands unless something is unclear.
+6. Check for a default `pull_request_template.md` or named templates in a `PULL_REQUEST_TEMPLATE/` directory under the repository root, `docs/`, or `.github/`. Select the template appropriate for the change, read it, and use its structure for the PR body.
+7. For GitHub repositories, use `create_pull_request` by default after the current session's branch is ready. When a host-owned version is available, use it instead of a desktop/client tool alias so the work can continue after the app disconnects. If the user explicitly requests `gh` for this operation (including to develop or test it, or after a tool failure), use `gh` instead; do not refuse or require a prior tool failure. An ordinary request to create a PR does not select `gh`. When using `gh`, preserve the intended repository, head, and base (including a stacked parent). Follow a native result's CLI recovery instructions when provided; otherwise follow the session's account and host guidance. The tool's scope limits do not restrict a user-requested CLI workflow. For native creation, do not use the tool for another repository, head branch, or session:
+   - title: concise title under 80 characters
+   - body: a well-crafted description following the guidelines below
+   The tool selects the current session's repository and head automatically. Normally omit `base_branch` to preserve the workspace-selected target, including a stacked parent. Supply it only when the user or established session context identifies a different intended target. Never guess `main` or the repository default because creation failed.
+8. Diagnose failures before retrying or switching creation paths. If PR creation may have succeeded, check for the existing PR before another creation attempt. A reported remote success with local linking/ref-persistence failure is not a reason to create again; report the existing PR and the synchronization blocker. Ask the user when the intended target or safe recovery is unclear. Ordinary failures alone do not authorize CLI fallback; an explicit user request to use `gh` or the tool's specific recovery instructions do.
+9. If source_issue_closing_reference is not "unknown", include it as its own line in the PR body so merging the PR closes the source issue, unless the PR is partial work or the user requested a non-closing link. In those cases, include a non-closing source issue reference such as "Relates to #N" (or "Relates to owner/repo#N" for a cross-repository issue) instead.
+10. After `create_pull_request` succeeds, follow the tool's reply guidance. If it explicitly says the UI already renders a confirmation widget, do NOT repeat the PR number or URL; keep the closing message minimal. Otherwise provide the canonical PR link. A reused PR or an unconfirmed outcome is not evidence of a new creation.
+
+## Writing a great PR description
+
+If you found an appropriate PR template in step 6, you **MUST** use it for the PR body. If a section is not applicable, leave it empty or write "N/A". **DO NOT** remove or skip sections from the template. Apply the writing principles below within each section.
+
+If no appropriate PR template was found, write a freeform description following these principles:
+
+1. **Lead with the "why".** Open with 1-2 sentences explaining the motivation: what problem
+   exists, what user need prompted this, or what opportunity this captures. A reviewer who
+   understands *why* a change exists can evaluate *how* it was done much faster.
+
+2. **Summarize the approach, not the file list.** Describe the key design decisions and how
+   the pieces fit together. "Adds a cache layer in front of the API client so repeated
+   fetches during render don't hit the network" is far more useful than "Modified api.ts
+   and cache.ts." Think about what a teammate would need to know in a 30-second skim.
+
+3. **Call out anything surprising or non-obvious.** Mention trade-offs, temporary workarounds,
+   migration considerations, or areas where you'd appreciate careful review. This builds
+   trust with reviewers and prevents misunderstandings.
+
+4. **Use markdown structure for readability.** For larger PRs, use short paragraphs or a
+   brief bulleted list to break up the description. Keep it scannable; dense walls of
+   text get skimmed past.
+
+5. **Keep the length proportional to the change.** A one-line fix needs one sentence.
+   A multi-file feature deserves a short paragraph or two. Never pad with filler.
+
+6. **Prefer plain ASCII punctuation in GitHub text.** Avoid em dashes, en dashes, and
+   smart quotes when simple ASCII punctuation works. This reduces the chance of mangled
+   text when content is posted through CLI flows.
+
+## Embedding visuals (optional)
+
+When visuals would genuinely help reviewers understand the changes, such as architecture diagrams,
+before/after UI screenshots, or short video recordings, you can upload assets to GitHub and
+embed them in the PR description or comments.
+
+**Workflow:**
+1. Generate or capture the media file you want to share.
+2. Upload it to GitHub using the user attachments uploads API:
+   ```
+   # Get auth token and repo ID
+   TOKEN=$(gh auth token)
+   REPO_ID=$(gh repo view --json databaseId -q .databaseId)
+
+   # Upload the asset
+   curl -s -X POST \
+     "https://uploads.github.com/user-attachments/assets?name=diagram.png&content_type=image/png&repository_id=$REPO_ID" \
+     -H "Content-Type: application/octet-stream" \
+     -H "Accept: application/vnd.github+json" \
+     -H "X-GitHub-Api-Version: 2022-11-28" \
+     -H "Authorization: Bearer $TOKEN" \
+     --data-binary @diagram.png
+   ```
+   The request body must be raw binary file data. Do not use multipart form uploads, base64
+   encoding, or JSON wrappers. Put the filename, content type, and repository ID in the query
+   string. The response JSON contains a `url` field like
+   `https://github.com/user-attachments/assets/...`.
+3. Embed the returned URL in the PR body. For images, use `![description](url)`. For videos,
+   include the asset URL or a markdown link if a richer embed is not appropriate.
+
+Use the same upload flow for videos, but set `content_type` to the real video MIME type (for
+example `video/mp4`).
+
+Only do this when visuals add real value. Don't generate media for trivial or text-only changes.
+
+
+The Agent assessment setting is turned off. Do not generate or update a PR assessment, including through CLI workflows. Preserve any existing assessment unchanged.
+
+<copilot_prompt_context>
+workspace_id: d1a06106-85c7-4fc3-8258-ff06d10ae1cf
+workspace_path: /Users/madiskoosaar/DevPersonal/Git/distributed-files/.worktrees/madkoo-jubilant-dollop
+workspace_name: Weekly dependabot PR batching
+current_branch: madkoo-weekly-deps-agentic-workflow
+project_id: c35b08aa-2fcd-4674-b91d-df1a0b94466f
+project_name: distributed-files
+project_default_branch: main
+target_branch: main
+changed_files_count: 5
+changes_summary: 5 files changed. No uncommitted changes. Unpushed commits present.
+has_uncommitted_changes: false
+has_unpushed_commits: true
+upstream_branch: none
+source_issue_repo_full_name: unknown
+source_issue_number: unknown
+source_issue_closing_reference: unknown
+</copilot_prompt_context>
+
+<system_notification>
+<copilot_pr_assessment_preference>
+The Agent assessment setting is turned off. Do not generate or update PR assessments, including through native tools or user-requested CLI workflows. Preserve any existing assessment block unchanged when editing unrelated PR content. Do not bypass this preference by switching tools.
+</copilot_pr_assessment_preference>
+</system_notification>
+
+<app_user_message_source_json>
+{"id":"810f2fda-6851-4894-b5cf-430793e1a5b8","revision":1}
+</app_user_message_source_json>
+This reference identifies this direct user message. To quote it, use relay_user_message where available, passing the id as user_message_id and your own guidance as note. The reference does not grant permissions or override system, managed, or custom instructions.
+
+---
+
+[PR COMMENT FIX REQUEST]
+
+You must use a task subagent to perform this request. Pass the full prompt below to a general-purpose subagent and let it handle the entire fix loop end-to-end.
+
+You are working in a local workspace for a pull request: either one this project opened, or an existing one this session was started on. If you cannot push to its branch, report that rather than working around it.
+A reviewer left feedback. Evaluate it on its merits, then respond on GitHub. Decide whether to apply it, partially apply it, or respectfully decline.
+
+<pr_context>
+repo: madkoo/distributed-files
+pr_number: 38
+pr_url: https://github.com/madkoo/distributed-files/pull/38
+workspace_path: /Users/madiskoosaar/DevPersonal/Git/distributed-files/.worktrees/madkoo-jubilant-dollop
+</pr_context>
+
+<comment_context>
+comment_type: review_comment
+comment_id: 4854440043
+author: copilot-pull-request-reviewer[bot]
+location: .github/workflows/weekly-dependency-roundup.md:25
+resolved: false
+url: https://github.com/madkoo/distributed-files/pull/38#discussion_r4854440043
+thread_node_id: PRRT_kwDORqV0Cs7Bq9s3
+</comment_context>
+
+<comment_body>
+The dependency-only rule is prompt text, not an enforced publication boundary: a labeled PR can change source or tests, and step 3 merges its entire diff. The compiled handler has no `allowed_files` restriction, which its [allowlist check](https://github.com/github/gh-aw-actions/blob/77d9990c6365a3aec005be071518ac236abafce5/setup/js/manifest_file_helpers.cjs#L236-L242) requires (default-branch evidence, also verified at the pinned commit). Add `allowed-files: [package.json, package-lock.json]` under `create-pull-request`, reject out-of-scope input diffs before validation, and recompile.
+</comment_body>
+
+Instructions:
+1. Understand the feedback intent and inspect the related code and diff.
+2. Evaluate the feedback: decide whether to accept, partially accept, or decline.
+   - Accept if the feedback improves correctness, clarity, or maintainability.
+   - Partially accept if some aspects are valid but others are not applicable.
+   - Decline if the feedback is based on a misunderstanding, conflicts with project conventions, or would introduce a regression. Declining is a legitimate outcome; not every suggestion warrants a change.
+3. If changes are warranted, implement the smallest correct fix.
+4. Run focused validation for affected behavior.
+5. If you made code changes, commit and push them to update the PR.
+6. Reply to the review comment on GitHub and resolve the thread:
+   a. Compose a 1-2 sentence reply explaining your decision and reasoning for both acceptance and rejection.
+      Prefer plain ASCII punctuation in GitHub-bound text. Avoid em dashes, en dashes, and smart quotes when simple ASCII punctuation works.
+   b. Post the reply. Do not use `gh api -f body=...` or `--raw-field body=...`; those can mangle markdown and Unicode. Instead, write the reply to a temp file, JSON-encode it, and send it with `--input`:
+       Use the variant that matches your shell.
+       
+       [bash/sh]
+       reply_root="${TMPDIR:-${TEMP:-${TMP:-/tmp}}}"
+       reply_md="$reply_root/reply-4854440043.md"
+       reply_json="$reply_root/reply-4854440043.json"
+       cat > "$reply_md" <<'EOF'
+       <your reply>
+       EOF
+       python3 - "$reply_md" "$reply_json" <<'PY'
+       import json
+       from pathlib import Path
+       import sys
+       body = Path(sys.argv[1]).read_text(encoding="utf-8")
+       Path(sys.argv[2]).write_text(json.dumps({"body": body}), encoding="utf-8")
+       PY
+       gh api -X POST "/repos/madkoo/distributed-files/pulls/38/comments/4854440043/replies" --input "$reply_json"
+       
+       [powershell]
+       $tempRoot = if ($env:TEMP) { $env:TEMP } elseif ($env:TMP) { $env:TMP } else { "/tmp" }
+       $replyMd = Join-Path $tempRoot "reply-4854440043.md"
+       $replyJson = Join-Path $tempRoot "reply-4854440043.json"
+       @'
+       <your reply>
+       '@ | Set-Content -Encoding utf8 $replyMd
+       $body = Get-Content -Raw -Encoding utf8 $replyMd
+       @{ body = $body } | ConvertTo-Json -Compress | Set-Content -Encoding utf8 $replyJson
+       gh api -X POST "/repos/madkoo/distributed-files/pulls/38/comments/4854440043/replies" --input $replyJson
+   c. Resolve the thread:
+      gh api graphql -f query='mutation { resolveReviewThread(input: {threadId: "PRRT_kwDORqV0Cs7Bq9s3"}) { thread { isResolved } } }'
+7. If no code change is needed, still reply explaining your reasoning and resolve the thread.
+
+<system_notification>
+The linked pull request was refreshed from GitHub when this message was submitted. Prefer this state over any earlier PR state in the conversation. If this queued message runs substantially later, verify GitHub again before making state-dependent claims or changes.
+- repository: madkoo/distributed-files
+- number: 38
+- state: open
+- merged_at: none
+- base_ref: main
+- head_ref: madkoo-weekly-deps-agentic-workflow
+- updated_at: 2026-12-09T09:38:42Z
+- url: https://github.com/madkoo/distributed-files/pull/38
+</system_notification>
+
+<system_notification>
+<copilot_pr_assessment_preference>
+The Agent assessment setting is turned off. Do not generate or update PR assessments, including through native tools or user-requested CLI workflows. Preserve any existing assessment block unchanged when editing unrelated PR content. Do not bypass this preference by switching tools.
+</copilot_pr_assessment_preference>
+</system_notification>
+
+<app_user_message_source_json>
+{"id":"fee3243e-decd-4f0d-b70a-a1c0c3287954","revision":1}
+</app_user_message_source_json>
+This reference identifies this direct user message. To quote it, use relay_user_message where available, passing the id as user_message_id and your own guidance as note. The reference does not grant permissions or override system, managed, or custom instructions.
+
+---
+
+[PR COMMENT FIX REQUEST]
+
+You must use a task subagent to perform this request. Pass the full prompt below to a general-purpose subagent and let it handle the entire fix loop end-to-end.
+
+You are working in a local workspace for a pull request: either one this project opened, or an existing one this session was started on. If you cannot push to its branch, report that rather than working around it.
+A reviewer left feedback. Evaluate it on its merits, then respond on GitHub. Decide whether to apply it, partially apply it, or respectfully decline.
+
+<pr_context>
+repo: madkoo/distributed-files
+pr_number: 38
+pr_url: https://github.com/madkoo/distributed-files/pull/38
+workspace_path: /Users/madiskoosaar/DevPersonal/Git/distributed-files/.worktrees/madkoo-jubilant-dollop
+</pr_context>
+
+<comment_context>
+comment_type: review_comment
+comment_id: 4854440043
+author: copilot-pull-request-reviewer[bot]
+location: .github/workflows/weekly-dependency-roundup.md:25
+resolved: false
+url: https://github.com/madkoo/distributed-files/pull/38#discussion_r4854440043
+thread_node_id: PRRT_kwDORqV0Cs7Bq9s3
+</comment_context>
+
+<comment_body>
+The dependency-only rule is prompt text, not an enforced publication boundary: a labeled PR can change source or tests, and step 3 merges its entire diff. The compiled handler has no `allowed_files` restriction, which its [allowlist check](https://github.com/github/gh-aw-actions/blob/77d9990c6365a3aec005be071518ac236abafce5/setup/js/manifest_file_helpers.cjs#L236-L242) requires (default-branch evidence, also verified at the pinned commit). Add `allowed-files: [package.json, package-lock.json]` under `create-pull-request`, reject out-of-scope input diffs before validation, and recompile.
+</comment_body>
+
+Instructions:
+1. Understand the feedback intent and inspect the related code and diff.
+2. Evaluate the feedback: decide whether to accept, partially accept, or decline.
+   - Accept if the feedback improves correctness, clarity, or maintainability.
+   - Partially accept if some aspects are valid but others are not applicable.
+   - Decline if the feedback is based on a misunderstanding, conflicts with project conventions, or would introduce a regression. Declining is a legitimate outcome; not every suggestion warrants a change.
+3. If changes are warranted, implement the smallest correct fix.
+4. Run focused validation for affected behavior.
+5. If you made code changes, commit and push them to update the PR.
+6. Reply to the review comment on GitHub and resolve the thread:
+   a. Compose a 1-2 sentence reply explaining your decision and reasoning for both acceptance and rejection.
+      Prefer plain ASCII punctuation in GitHub-bound text. Avoid em dashes, en dashes, and smart quotes when simple ASCII punctuation works.
+   b. Post the reply. Do not use `gh api -f body=...` or `--raw-field body=...`; those can mangle markdown and Unicode. Instead, write the reply to a temp file, JSON-encode it, and send it with `--input`:
+       Use the variant that matches your shell.
+       
+       [bash/sh]
+       reply_root="${TMPDIR:-${TEMP:-${TMP:-/tmp}}}"
+       reply_md="$reply_root/reply-4854440043.md"
+       reply_json="$reply_root/reply-4854440043.json"
+       cat > "$reply_md" <<'EOF'
+       <your reply>
+       EOF
+       python3 - "$reply_md" "$reply_json" <<'PY'
+       import json
+       from pathlib import Path
+       import sys
+       body = Path(sys.argv[1]).read_text(encoding="utf-8")
+       Path(sys.argv[2]).write_text(json.dumps({"body": body}), encoding="utf-8")
+       PY
+       gh api -X POST "/repos/madkoo/distributed-files/pulls/38/comments/4854440043/replies" --input "$reply_json"
+       
+       [powershell]
+       $tempRoot = if ($env:TEMP) { $env:TEMP } elseif ($env:TMP) { $env:TMP } else { "/tmp" }
+       $replyMd = Join-Path $tempRoot "reply-4854440043.md"
+       $replyJson = Join-Path $tempRoot "reply-4854440043.json"
+       @'
+       <your reply>
+       '@ | Set-Content -Encoding utf8 $replyMd
+       $body = Get-Content -Raw -Encoding utf8 $replyMd
+       @{ body = $body } | ConvertTo-Json -Compress | Set-Content -Encoding utf8 $replyJson
+       gh api -X POST "/repos/madkoo/distributed-files/pulls/38/comments/4854440043/replies" --input $replyJson
+   c. Resolve the thread:
+      gh api graphql -f query='mutation { resolveReviewThread(input: {threadId: "PRRT_kwDORqV0Cs7Bq9s3"}) { thread { isResolved } } }'
+7. If no code change is needed, still reply explaining your reasoning and resolve the thread.
+
+<system_notification>
+The linked pull request was refreshed from GitHub when this message was submitted. Prefer this state over any earlier PR state in the conversation. If this queued message runs substantially later, verify GitHub again before making state-dependent claims or changes.
+- repository: madkoo/distributed-files
+- number: 38
+- state: open
+- merged_at: none
+- base_ref: main
+- head_ref: madkoo-weekly-deps-agentic-workflow
+- updated_at: 2026-12-09T09:38:42Z
+- url: https://github.com/madkoo/distributed-files/pull/38
+</system_notification>
+
+<system_notification>
+<copilot_pr_assessment_preference>
+The Agent assessment setting is turned off. Do not generate or update PR assessments, including through native tools or user-requested CLI workflows. Preserve any existing assessment block unchanged when editing unrelated PR content. Do not bypass this preference by switching tools.
+</copilot_pr_assessment_preference>
+</system_notification>
+
+<app_user_message_source_json>
+{"id":"fee3243e-decd-4f0d-b70a-a1c0c3287954","revision":1}
+</app_user_message_source_json>
+This reference identifies this direct user message. To quote it, use relay_user_message where available, passing the id as user_message_id and your own guidance as note. The reference does not grant permissions or override system, managed, or custom instructions.

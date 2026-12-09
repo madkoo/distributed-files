@@ -44,7 +44,7 @@ Combine all open Dependabot and security-update PRs in `${{ github.repository }}
 
 ## Steps
 
-1. List open PRs authored by `app/dependabot`, or labeled `dependencies` or `security`, that target `main`. Skip drafts and PRs from forks. If none exist, stop and report "nothing to do".
+1. List open PRs authored by `app/dependabot`, or labeled `dependencies` or `security`, that target `main`. Skip drafts, PRs from forks, previous roundup PRs (head branch matching `deps/weekly-*`), and PRs labeled `automated`. If none exist, stop and report "nothing to do".
 2. Create a local branch `deps/weekly-<YYYY-MM-DD>` from `main`.
 3. For each PR, run `gh pr diff <number> --name-only`. If it lists any file other than `package.json` or `package-lock.json`, skip the PR and record the reason "touches files outside package.json/package-lock.json". Do not merge it.
 4. For each remaining PR, run `git fetch origin pull/<number>/head` and merge it with `git merge --no-ff --no-edit FETCH_HEAD`.

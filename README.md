@@ -160,6 +160,8 @@ PR guidelines:
 - Include a short note on what changed and how you tested it.
 - Update docs when command behavior or flags change.
 
+Dependency updates: the agentic workflow `.github/workflows/weekly-dependency-roundup.md` runs every Monday. It merges open Dependabot and security PRs into one validated PR. After you edit the `.md` file, run `gh aw compile` and commit the `.lock.yml` file. Before enabling the workflow, add a PAT or GitHub App token as the repository secret `GH_AW_CI_TRIGGER_TOKEN`; without it CI does not run on the roundup PR.
+
 ## License
 
 MIT

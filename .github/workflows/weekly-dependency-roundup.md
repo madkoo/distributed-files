@@ -9,6 +9,9 @@ permissions:
   issues: read
 engine: copilot
 timeout-minutes: 30
+checkout:
+  ref: main
+  fetch-depth: 0
 network:
   allowed:
     - defaults
